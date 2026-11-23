@@ -15,11 +15,7 @@ from telegram.ext import (
     filters
 )
 
-TOKEN = (
-    os.getenv("BOT_TOKEN")
-    or os.getenv("TELEGRAM_BOT_TOKEN")
-    or os.getenv("CHRISTO_BOT_TOKEN")
-)
+TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 ADMIN_ID = 8082007709
 
 if not TOKEN:
