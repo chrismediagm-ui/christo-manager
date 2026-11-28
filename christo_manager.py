@@ -63,7 +63,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/question - Ask your questions\n"
         "/suggestion - Share your suggestions\n"
         "/info - About Christine_Arin and Media Callascope\n"
-        "/editor_info - About editor's of Chris Media Callascope\n"
+        "/editor_info - Media Team Members\n"
         "/join - Information about joining the conversation\n"
         "/server_info - Choose your server\n"
         "/thank_christine - Support and appreciate Christine's work"
