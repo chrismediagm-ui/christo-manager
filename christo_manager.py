@@ -86,6 +86,28 @@ async def info(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
+# EDITORS INFO
+async def editor_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = (
+        "❤️ CHRIS MEDIA CALLASCOPE\n"
+        "MEDIA TEAM MEMBERS\n\n"
+        "👑 MEDIA FOUNDER\n"
+        "Christine_Arin\n\n"
+        "🤝 CO-MEDIA MANAGER\n"
+        "Myles_Warrens\n\n"
+        "🎬 CO-MEDIA EDITING TEAM OF EN\n"
+        "• Leona_Dsouza\n"
+        "• Aniket_Singhania\n"
+        "• Sonu_Shvarts\n"
+        "• Rownuk_Patel\n"
+        "• Monhark_Bharata\n"
+        "• Herra_Kaif\n\n"
+        "❤️ Thank you for being part of our media team!"
+    )
+
+    await update.message.reply_text(message)
+
+
 # QUESTIONS AND SUGGESTIONS
 async def question(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["submission_type"] = "Question"
@@ -255,6 +277,7 @@ app.add_handler(CommandHandler("help", help_command))
 app.add_handler(CommandHandler("question", question))
 app.add_handler(CommandHandler("suggestion", suggestion))
 app.add_handler(CommandHandler("info", info))
+app.add_handler(CommandHandler("editor_info", editor_info))
 app.add_handler(CommandHandler("join", join))
 app.add_handler(CommandHandler("server_info", server_info))
 app.add_handler(CommandHandler("thank_christine", thank_christine))
