@@ -65,6 +65,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/info - About Christine_Arin and Media Callascope\n"
         "/editor_info - Media Team Members\n"
         "/join - Information about joining the conversation\n"
+         "/reply - Reply privately to a player\n"
         "/server_info - Choose your server\n"
         "/thank_christine - Support and appreciate Christine's work"
     )
@@ -244,6 +245,43 @@ async def join(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
+# ADMIN REPLY TO PLAYERS
+async def reply_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != ADMIN_ID:
+        await update.message.reply_text("⛔ You are not authorized to use this command.")
+        return
+
+    if len(context.args) < 2:
+        await update.message.reply_text(
+            "❤️ Usage:\n"
+            "/reply USER_ID Your message\n\n"
+            "Example:\n"
+            "/reply 123456789 Hello! Thank you for contacting us."
+        )
+        return
+
+    try:
+        player_id = int(context.args[0])
+        answer = " ".join(context.args[1:])
+
+        await context.bot.send_message(
+            chat_id=player_id,
+            text=f"❤️ Reply from Christine_Arin:\n\n{answer}"
+        )
+
+        await update.message.reply_text(
+            "✅ Your reply has been sent successfully!"
+        )
+
+    except ValueError:
+        await update.message.reply_text("❌ Invalid Telegram User ID.")
+
+    except Exception as e:
+        await update.message.reply_text(
+            f"❌ Could not send the reply.\nReason: {e}"
+        )
+
+
 # THANK CHRISTINE
 async def thank_christine(
     update: Update,
@@ -280,6 +318,7 @@ app.add_handler(CommandHandler("suggestion", suggestion))
 app.add_handler(CommandHandler("info", info))
 app.add_handler(CommandHandler("editor_info", editor_info))
 app.add_handler(CommandHandler("join", join))
+app.add_handler(CommandHandler("reply", reply_player))
 app.add_handler(CommandHandler("server_info", server_info))
 app.add_handler(CommandHandler("thank_christine", thank_christine))
 
