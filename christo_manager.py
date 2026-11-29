@@ -65,7 +65,6 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/info - About Christine_Arin and Media Callascope\n"
         "/editor_info - Media Team Members\n"
         "/join - Information about joining the conversation\n"
-         "/reply - Reply privately to a player\n"
         "/server_info - Choose your server\n"
         "/thank_christine - Support and appreciate Christine's work"
     )
@@ -282,6 +281,94 @@ async def reply_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 
+# BROADCAST GROUP MANAGEMENT
+
+GROUPS_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "broadcast_groups.json"
+)
+
+def load_groups():
+    try:
+        with open(GROUPS_FILE, "r") as file:
+            return json.load(file)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def save_groups(groups):
+    with open(GROUPS_FILE, "w") as file:
+        json.dump(groups, file, indent=4)
+
+
+async def add_group(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != ADMIN_ID:
+        await update.message.reply_text("⛔ Not authorized.")
+        return
+
+    chat = update.effective_chat
+
+    if chat.type not in ("group", "supergroup"):
+        await update.message.reply_text(
+            "Please use /add_group inside the Telegram group you want to register."
+        )
+        return
+
+    groups = load_groups()
+    groups[str(chat.id)] = chat.title or "Unnamed Group"
+    save_groups(groups)
+
+    await update.message.reply_text(
+        f"❤️ Group registered successfully!\n\n"
+        f"Group: {chat.title}\n"
+        f"Group ID: {chat.id}"
+    )
+
+
+async def my_groups(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != ADMIN_ID:
+        await update.message.reply_text("⛔ Not authorized.")
+        return
+
+    groups = load_groups()
+
+    if not groups:
+        await update.message.reply_text("No groups registered yet.")
+        return
+
+    message = "📢 REGISTERED BROADCAST GROUPS\n\n"
+
+    for chat_id, name in groups.items():
+        message += f"• {name}\nID: {chat_id}\n\n"
+
+    await update.message.reply_text(message)
+
+
+async def remove_group(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != ADMIN_ID:
+        await update.message.reply_text("⛔ Not authorized.")
+        return
+
+    if not context.args:
+        await update.message.reply_text(
+            "Usage:\n/remove_group GROUP_ID"
+        )
+        return
+
+    groups = load_groups()
+    chat_id = context.args[0]
+
+    if chat_id in groups:
+        name = groups.pop(chat_id)
+        save_groups(groups)
+
+        await update.message.reply_text(
+            f"❤️ Removed {name} from broadcast destinations."
+        )
+    else:
+        await update.message.reply_text("Group not found.")
+
+
 # THANK CHRISTINE
 async def thank_christine(
     update: Update,
@@ -319,6 +406,9 @@ app.add_handler(CommandHandler("info", info))
 app.add_handler(CommandHandler("editor_info", editor_info))
 app.add_handler(CommandHandler("join", join))
 app.add_handler(CommandHandler("reply", reply_player))
+app.add_handler(CommandHandler("add_group", add_group))
+app.add_handler(CommandHandler("my_groups", my_groups))
+app.add_handler(CommandHandler("remove_group", remove_group))
 app.add_handler(CommandHandler("server_info", server_info))
 app.add_handler(CommandHandler("thank_christine", thank_christine))
 
