@@ -112,6 +112,20 @@ async def editor_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # BROADCAST
+CHANNEL_ID = "@chrismediaccGM"
+
+
+async def broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != ADMIN_ID:
+        await update.message.reply_text("⛔ You are not authorized to use this command.")
+        return
+    if update.effective_chat.type != "private":
+        await update.message.reply_text(
+            "Please open a private chat with @ChristoManager_Bot and use /broadcast there."
+        )
+        return
+
+    context.user_data["broadcast_stage"] = "content"
     await update.message.reply_text(
         "📢 NEW BROADCAST\n\n"
         "Send the announcement as a text message or a photo with a caption.\n\n"
@@ -144,7 +158,7 @@ async def handle_broadcast_content(update: Update, context: ContextTypes.DEFAULT
             "message_id": message.message_id,
             "kind": "text"
         }
-    else:
+else:
         await message.reply_text("Please send text or a photo with an optional caption.")
         return True
 
@@ -207,9 +221,7 @@ async def publish_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.edit_message_text(result)
 
 
-
 # QUESTIONS AND SUGGESTIONS
-
 async def question(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["submission_type"] = "Question"
 
@@ -232,6 +244,9 @@ async def receive_submission(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE
 ):
+    if await handle_broadcast_content(update, context):
+        return
+
     submission_type = context.user_data.get("submission_type")
 
     if not submission_type:
@@ -268,6 +283,38 @@ async def receive_submission(
         )
 
     context.user_data.pop("submission_type", None)
+
+
+# SERVER INFORMATION
+async def server_info(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+    keyboard = []
+
+    for number in range(1, 12, 2):
+        row = [
+            InlineKeyboardButton(
+                f"Server {number}",
+                callback_data=f"server:{number}"
+            )
+        ]
+
+        if number + 1 <= 11:
+            row.append(
+                InlineKeyboardButton(
+                    f"Server {number + 1}",
+                    callback_data=f"server:{number + 1}"
+                )
+            )
+
+        keyboard.append(row)
+
+    await update.message.reply_text(
+        "🌐 SERVER INFORMATION\n\n"
+        "Please select your server:",
+        reply_markup=InlineKeyboardMarkup(keyboard)
+    )
 
 
 # BUTTON HANDLER
@@ -331,6 +378,74 @@ async def button_handler(
 
 
 # JOIN
+async def join(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "❤️ JOIN THE CONVERSATION\n\n"
+        "You can interact with Christo Manager here.\n"
+        "Use /question to ask something or /suggestion "
+        "to share your ideas.\n\n"
+        "To add the bot to a group, use its Telegram profile "
+        "and select Add to Group."
+    )
+
+
+# ADMIN REPLY TO PLAYERS
+async def reply_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != ADMIN_ID:
+        await update.message.reply_text("⛔ You are not authorized to use this command.")
+        return
+
+    if len(context.args) < 2:
+        await update.message.reply_text(
+            "❤️ Usage:\n"
+            "/reply USER_ID Your message\n\n"
+            "Example:\n"
+            "/reply 123456789 Hello! Thank you for contacting us."
+        )
+        return
+
+    try:
+        player_id = int(context.args[0])
+        answer = " ".join(context.args[1:])
+
+        await context.bot.send_message(
+            chat_id=player_id,
+            text=f"❤️ Reply from Christine_Arin:\n\n{answer}"
+        )
+
+        await update.message.reply_text(
+            "✅ Your reply has been sent successfully!"
+        )
+
+    except ValueError:
+        await update.message.reply_text("❌ Invalid Telegram User ID.")
+
+    except Exception as e:
+        await update.message.reply_text(
+            f"❌ Could not send the reply.\nReason: {e}"
+        )
+
+
+# BROADCAST GROUP MANAGEMENT
+
+GROUPS_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "broadcast_groups.json"
+)
+
+def load_groups():
+    try:
+        with open(GROUPS_FILE, "r") as file:
+            return json.load(file)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def save_groups(groups):
+    with open(GROUPS_FILE, "w") as file:
+        json.dump(groups, file, indent=4)
+
+
 async def add_group(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id != ADMIN_ID:
         await update.message.reply_text("⛔ Not authorized.")
@@ -353,7 +468,6 @@ async def add_group(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"Group: {chat.title}\n"
         f"Group ID: {chat.id}"
     )
-
 
 async def my_groups(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id != ADMIN_ID:
@@ -385,7 +499,7 @@ async def remove_group(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    groups = load_groups()
+   groups = load_groups()
     chat_id = context.args[0]
 
     if chat_id in groups:
