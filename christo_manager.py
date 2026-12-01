@@ -207,36 +207,67 @@ async def publish_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.edit_message_text(result)
 
 
+
 # QUESTIONS AND SUGGESTIONS
-async def server_info(
+
+async def question(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data["submission_type"] = "Question"
+
+    await update.message.reply_text(
+        "❓ Please type your question below.\n\n"
+        "Your message will be forwarded to Christine."
+    )
+
+
+async def suggestion(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data["submission_type"] = "Suggestion"
+
+    await update.message.reply_text(
+        "💡 Please type your suggestion below.\n\n"
+        "Your message will be forwarded to Christine."
+    )
+
+
+async def receive_submission(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE
 ):
-    keyboard = []
+    submission_type = context.user_data.get("submission_type")
 
-    for number in range(1, 12, 2):
-        row = [
-            InlineKeyboardButton(
-                f"Server {number}",
-                callback_data=f"server:{number}"
-            )
-        ]
+    if not submission_type:
+        return
 
-        if number + 1 <= 11:
-            row.append(
-                InlineKeyboardButton(
-                    f"Server {number + 1}",
-                    callback_data=f"server:{number + 1}"
-                )
-            )
+    user = update.effective_user
+    message = update.message.text
 
-        keyboard.append(row)
+    username = f"@{user.username}" if user.username else "No username"
 
-    await update.message.reply_text(
-        "🌐 SERVER INFORMATION\n\n"
-        "Please select your server:",
-        reply_markup=InlineKeyboardMarkup(keyboard)
+    admin_message = (
+        "❤️ NEW MESSAGE — CHRIS MEDIA CC\n\n"
+        f"Type: {submission_type}\n"
+        f"Name: {user.full_name}\n"
+        f"Username: {username}\n"
+        f"User ID: {user.id}\n\n"
+        f"Message:\n{message}"
     )
+
+    try:
+        await context.bot.send_message(
+            chat_id=ADMIN_ID,
+            text=admin_message
+        )
+
+        await update.message.reply_text(
+            "❤️ Your message has been submitted successfully!\n\n"
+            "Christine has received your message. Thank you!"
+        )
+
+    except Exception:
+        await update.message.reply_text(
+            "Sorry! Your message could not be delivered. Please try again later."
+        )
+
+    context.user_data.pop("submission_type", None)
 
 
 # BUTTON HANDLER
