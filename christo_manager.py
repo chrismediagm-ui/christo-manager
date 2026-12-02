@@ -1,5 +1,8 @@
+
 import os
 import json
+import sqlite3
+import time
 
 from telegram import (
     Update,
@@ -18,10 +21,58 @@ from telegram.ext import (
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 ADMIN_ID = 8082007709
 
+# Seven-day cooldown database
+DB_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "christo_manager_cooldowns.db"
+)
+
+
+def setup_cooldown_database():
+    conn = sqlite3.connect(DB_FILE)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS cooldowns (
+            user_id INTEGER,
+            command TEXT,
+            last_submission REAL,
+            PRIMARY KEY (user_id, command)
+        )
+    """)
+    conn.commit()
+    conn.close()
+
+
+def get_cooldown(user_id, command):
+    conn = sqlite3.connect(DB_FILE)
+    result = conn.execute(
+        "SELECT last_submission FROM cooldowns WHERE user_id = ? AND command = ?",
+        (user_id, command)
+    ).fetchone()
+    conn.close()
+
+    if result:
+        remaining = (7 * 24 * 60 * 60) - (time.time() - result[0])
+        return max(0, remaining)
+
+    return 0
+
+
+def save_cooldown(user_id, command):
+    conn = sqlite3.connect(DB_FILE)
+    conn.execute("""
+        INSERT OR REPLACE INTO cooldowns
+        (user_id, command, last_submission)
+        VALUES (?, ?, ?)
+    """, (user_id, command, time.time()))
+    conn.commit()
+    conn.close()
+
+
 if not TOKEN:
     raise ValueError("Bot token not configured!")
 
-# Server information
+
+# SERVER INFORMATION
 SERVERS = {
     1: ("Guchi_Embargo", "Christine_Arin"),
     2: ("Leo_Vercetti", "Trinity_Woods"),
@@ -60,6 +111,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "❤️ CHRISTO MANAGER — HELP\n\n"
         "/start - Start interacting with the bot\n"
         "/help - Find available commands\n"
+        "/rules - Rules to follow\n"
         "/question - Ask your questions\n"
         "/suggestion - Share your suggestions\n"
         "/info - About Christine_Arin and Media Callascope\n"
@@ -69,6 +121,65 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/thank_christine - Support and appreciate Christine's work\n"
         "/broadcast - Create an announcement (admin only)"
     )
+
+
+# RULES
+async def rules(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    rules_text = """
+❤️ CHRIS MEDIA CC — RULES TO FOLLOW
+
+Please read and follow these rules before interacting with Christo Manager.
+
+1. ABUSIVE OR OFFENSIVE LANGUAGE
+Insults, profanity and offensive remarks.
+Punishment: Submission rejected, warning and temporary restriction for repeated violations.
+
+2. THREATS AND INTIMIDATION
+Threats, blackmail or attempts to intimidate anyone.
+Punishment: Immediate permanent bot block and possible report to Telegram.
+
+3. HATE SPEECH AND DISCRIMINATION
+Racist, hateful or discriminatory remarks.
+Punishment: Immediate permanent bot block and administrative escalation.
+
+4. HARASSMENT AND SEXUAL CONTENT
+Sexual harassment, explicit content or targeted harassment.
+Punishment: Immediate permanent bot block and administrative review.
+
+5. SPAM AND UNWANTED ADVERTISING
+Repeated meaningless messages, advertisements or irrelevant submissions.
+Punishment: Warning, followed by temporary restriction or permanent block for repeated violations.
+
+6. SCAMS AND MALICIOUS LINKS
+Phishing, fraudulent offers, malware or harmful files.
+Punishment: Immediate permanent bot block and possible report to Telegram.
+
+7. PRIVATE OR CONFIDENTIAL INFORMATION
+Sharing someone's private information without permission.
+Punishment: Immediate permanent bot block and administrative review.
+
+8. IMPERSONATION AND FALSE REPORTS
+Pretending to be another person or submitting deliberately fabricated accusations.
+Punishment: Warning or permanent bot block depending on severity.
+
+9. TELEGRAM RULE VIOLATIONS
+Content that violates Telegram's Terms of Service.
+Punishment: Immediate bot block for serious violations and possible report to Telegram.
+
+IMPORTANT — QUESTIONS AND SUGGESTIONS
+
+Your submissions may be forwarded to the authorised Chris Media CC team.
+
+The team may receive your Telegram name, username (if available), user ID and submitted message.
+
+Never share passwords, OTPs, banking details or confidential information.
+
+By submitting a question or suggestion, you agree to follow these rules.
+
+— CHRIS MEDIA CC ADMINISTRATION ❤️
+"""
+
+    await update.message.reply_text(rules_text)
 
 
 # INFO
@@ -110,15 +221,17 @@ async def editor_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(message)
 
 
-
 # BROADCAST
 CHANNEL_ID = "@chrismediaccGM"
 
 
 async def broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id != ADMIN_ID:
-        await update.message.reply_text("⛔ You are not authorized to use this command.")
+        await update.message.reply_text(
+            "⛔ You are not authorized to use this command."
+        )
         return
+
     if update.effective_chat.type != "private":
         await update.message.reply_text(
             "Please open a private chat with @ChristoManager_Bot and use /broadcast there."
@@ -126,6 +239,7 @@ async def broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     context.user_data["broadcast_stage"] = "content"
+
     await update.message.reply_text(
         "📢 NEW BROADCAST\n\n"
         "Send the announcement as a text message or a photo with a caption.\n\n"
@@ -142,27 +256,34 @@ async def cancel_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def handle_broadcast_content(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id != ADMIN_ID:
         return False
+
     if context.user_data.get("broadcast_stage") != "content":
         return False
 
     message = update.message
+
     if message.photo:
         context.user_data["broadcast_draft"] = {
             "chat_id": message.chat_id,
             "message_id": message.message_id,
             "kind": "photo"
         }
+
     elif message.text:
         context.user_data["broadcast_draft"] = {
             "chat_id": message.chat_id,
             "message_id": message.message_id,
             "kind": "text"
         }
-else:
-        await message.reply_text("Please send text or a photo with an optional caption.")
+
+    else:
+        await message.reply_text(
+            "Please send text or a photo with an optional caption."
+        )
         return True
 
     context.user_data["broadcast_stage"] = "destination"
+
     keyboard = [
         [
             InlineKeyboardButton("📣 Channel", callback_data="bc_dest:channel"),
@@ -171,10 +292,12 @@ else:
         [InlineKeyboardButton("📣 + 👥 Both", callback_data="bc_dest:both")],
         [InlineKeyboardButton("❌ Cancel", callback_data="bc_cancel")]
     ]
+
     await message.reply_text(
         "Choose where this announcement should be sent:",
         reply_markup=InlineKeyboardMarkup(keyboard)
     )
+
     return True
 
 
@@ -182,13 +305,18 @@ async def publish_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     draft = context.user_data.get("broadcast_draft")
     destination = context.user_data.get("broadcast_destination")
+
     if not draft or not destination:
-        await query.edit_message_text("❌ Broadcast draft not found. Please start again with /broadcast.")
+        await query.edit_message_text(
+            "❌ Broadcast draft not found. Please start again with /broadcast."
+        )
         return
 
     targets = []
+
     if destination in ("channel", "both"):
         targets.append(CHANNEL_ID)
+
     if destination in ("groups", "both"):
         targets.extend(load_groups().keys())
 
@@ -200,6 +328,7 @@ async def publish_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     sent = 0
     failed = []
+
     for target in targets:
         try:
             await context.bot.copy_message(
@@ -208,81 +337,141 @@ async def publish_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 message_id=draft["message_id"]
             )
             sent += 1
-        except Exception as error:
+
+        except Exception:
             failed.append(str(target))
 
     context.user_data.pop("broadcast_stage", None)
     context.user_data.pop("broadcast_draft", None)
     context.user_data.pop("broadcast_destination", None)
 
-    result = f"❤️ Broadcast finished.\\n\\nSuccessfully sent: {sent}/{len(targets)}"
+    result = (
+        f"❤️ Broadcast finished.\n\n"
+        f"Successfully sent: {sent}/{len(targets)}"
+    )
+
     if failed:
-        result += "\\nFailed destinations: " + ", ".join(failed)
+        result += "\nFailed destinations: " + ", ".join(failed)
+
     await query.edit_message_text(result)
 
 
 # QUESTIONS AND SUGGESTIONS
 async def question(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    context.user_data["submission_type"] = "Question"
+    user_id = update.effective_user.id
+    remaining = get_cooldown(user_id, "question")
+
+    if remaining > 0:
+        days = int(remaining // 86400)
+        hours = int((remaining % 86400) // 3600)
+
+        await update.message.reply_text(
+            f"❤️ You have already submitted a question.\n"
+            f"Please wait {days} days and {hours} hours before submitting another."
+        )
+        return
+
+    context.user_data["submission_type"] = "question"
 
     await update.message.reply_text(
-        "❓ Please type your question below.\n\n"
-        "Your message will be forwarded to Christine."
+        "❤️ Please type your question.\n\n"
+        "Remember to follow /rules before submitting."
     )
 
 
 async def suggestion(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    context.user_data["submission_type"] = "Suggestion"
+    user_id = update.effective_user.id
+    remaining = get_cooldown(user_id, "suggestion")
+
+    if remaining > 0:
+        days = int(remaining // 86400)
+        hours = int((remaining % 86400) // 3600)
+
+        await update.message.reply_text(
+            f"❤️ You have already submitted a suggestion.\n"
+            f"Please wait {days} days and {hours} hours before submitting another."
+        )
+        return
+
+    context.user_data["submission_type"] = "suggestion"
 
     await update.message.reply_text(
-        "💡 Please type your suggestion below.\n\n"
-        "Your message will be forwarded to Christine."
+        "❤️ Please type your suggestion.\n\n"
+        "Remember to follow /rules before submitting."
     )
 
 
-async def receive_submission(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE
-):
-    if await handle_broadcast_content(update, context):
-        return
-
+# RECEIVE QUESTIONS AND SUGGESTIONS
+async def receive_submission(update: Update, context: ContextTypes.DEFAULT_TYPE):
     submission_type = context.user_data.get("submission_type")
 
-    if not submission_type:
+    if submission_type not in ("question", "suggestion"):
         return
 
+    message = update.effective_message
     user = update.effective_user
-    message = update.message.text
 
-    username = f"@{user.username}" if user.username else "No username"
+    if message is None or user is None:
+        return
 
-    admin_message = (
-        "❤️ NEW MESSAGE — CHRIS MEDIA CC\n\n"
-        f"Type: {submission_type}\n"
+    user_details = (
+        f"❤️ NEW {submission_type.upper()}\n\n"
         f"Name: {user.full_name}\n"
-        f"Username: {username}\n"
+        f"Username: @{user.username if user.username else 'Not available'}\n"
         f"User ID: {user.id}\n\n"
-        f"Message:\n{message}"
+        "Submitted message:"
     )
 
     try:
-        await context.bot.send_message(
-            chat_id=ADMIN_ID,
-            text=admin_message
-        )
+        if message.photo:
+            await context.bot.send_message(
+                chat_id=ADMIN_ID,
+                text=user_details
+            )
 
-        await update.message.reply_text(
-            "❤️ Your message has been submitted successfully!\n\n"
-            "Christine has received your message. Thank you!"
-        )
+            await context.bot.copy_message(
+                chat_id=ADMIN_ID,
+                from_chat_id=message.chat_id,
+                message_id=message.message_id
+            )
+
+        elif message.text:
+            await context.bot.send_message(
+                chat_id=ADMIN_ID,
+                text=f"{user_details}\n\n{message.text}"
+            )
+
+        else:
+            await message.reply_text(
+                "Please send your question or suggestion as text or a photo."
+            )
+            return
 
     except Exception:
-        await update.message.reply_text(
-            "Sorry! Your message could not be delivered. Please try again later."
+        await message.reply_text(
+            "❌ Your submission could not be delivered. Please try again later. "
+            "Your 7-day cooldown has not started."
         )
+        return
 
+    # Start separate cooldown only after successful delivery
+    save_cooldown(user.id, submission_type)
     context.user_data.pop("submission_type", None)
+
+    await message.reply_text(
+        f"❤️ Your {submission_type} has been successfully sent to the Chris Media CC team.\n\n"
+        "Thank you for contacting us! Your 7-day cooldown has now started."
+    )
+
+
+async def handle_incoming_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # Give admin broadcast workflow first chance
+    broadcast_handled = await handle_broadcast_content(update, context)
+
+    if broadcast_handled:
+        return
+
+    await receive_submission(update, context)
 
 
 # SERVER INFORMATION
@@ -329,20 +518,27 @@ async def button_handler(
         context.user_data.pop("broadcast_stage", None)
         context.user_data.pop("broadcast_draft", None)
         context.user_data.pop("broadcast_destination", None)
+
         await query.edit_message_text("❤️ Broadcast cancelled.")
         return
 
     if query.data.startswith("bc_dest:"):
         destination = query.data.split(":", 1)[1]
         context.user_data["broadcast_destination"] = destination
+
         draft = context.user_data.get("broadcast_draft")
+
         if not draft:
-            await query.edit_message_text("❌ Draft not found. Please start again with /broadcast.")
+            await query.edit_message_text(
+                "❌ Draft not found. Please start again with /broadcast."
+            )
             return
+
         keyboard = [[
             InlineKeyboardButton("✅ Publish now", callback_data="bc_send"),
             InlineKeyboardButton("❌ Cancel", callback_data="bc_cancel")
         ]]
+
         await query.edit_message_text(
             "👀 PREVIEW READY\n\n"
             f"Destination: {destination.title()}\n"
@@ -366,7 +562,6 @@ async def button_handler(
 
     if query.data.startswith("server:"):
         number = int(query.data.split(":")[1])
-
         ca, dca = SERVERS[number]
 
         await query.edit_message_text(
@@ -392,7 +587,9 @@ async def join(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ADMIN REPLY TO PLAYERS
 async def reply_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id != ADMIN_ID:
-        await update.message.reply_text("⛔ You are not authorized to use this command.")
+        await update.message.reply_text(
+            "⛔ You are not authorized to use this command."
+        )
         return
 
     if len(context.args) < 2:
@@ -427,16 +624,17 @@ async def reply_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # BROADCAST GROUP MANAGEMENT
-
 GROUPS_FILE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
     "broadcast_groups.json"
 )
 
+
 def load_groups():
     try:
         with open(GROUPS_FILE, "r") as file:
             return json.load(file)
+
     except (FileNotFoundError, json.JSONDecodeError):
         return {}
 
@@ -469,6 +667,7 @@ async def add_group(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"Group ID: {chat.id}"
     )
 
+
 async def my_groups(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id != ADMIN_ID:
         await update.message.reply_text("⛔ Not authorized.")
@@ -499,7 +698,7 @@ async def remove_group(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-   groups = load_groups()
+    groups = load_groups()
     chat_id = context.args[0]
 
     if chat_id in groups:
@@ -509,6 +708,7 @@ async def remove_group(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(
             f"❤️ Removed {name} from broadcast destinations."
         )
+
     else:
         await update.message.reply_text("Group not found.")
 
@@ -535,15 +735,19 @@ async def thank_christine(
                 f"User ID: {user.id}"
             )
         )
+
     except Exception:
         pass
 
 
 # BOT SETUP
+setup_cooldown_database()
+
 app = Application.builder().token(TOKEN).build()
 
 app.add_handler(CommandHandler("start", start))
 app.add_handler(CommandHandler("help", help_command))
+app.add_handler(CommandHandler("rules", rules))
 app.add_handler(CommandHandler("question", question))
 app.add_handler(CommandHandler("suggestion", suggestion))
 app.add_handler(CommandHandler("info", info))
@@ -559,10 +763,11 @@ app.add_handler(CommandHandler("server_info", server_info))
 app.add_handler(CommandHandler("thank_christine", thank_christine))
 
 app.add_handler(CallbackQueryHandler(button_handler))
+
 app.add_handler(
     MessageHandler(
         (filters.TEXT | filters.PHOTO) & ~filters.COMMAND,
-        receive_submission
+        handle_incoming_message
     )
 )
 
